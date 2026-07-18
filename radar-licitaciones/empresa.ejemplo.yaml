@@ -1,0 +1,33 @@
+# Perfil de la empresa para el radar de licitaciones.
+# Copie este archivo a empresa.yaml y reemplace con los datos reales.
+
+nombre: "Soluciones Viales del Sur S.A.S."
+
+# Códigos UNSPSC de la actividad de la empresa (los del RUP).
+# Pueden ser de 8 dígitos (producto) o más cortos (4 = familia, 6 = clase).
+unspsc:
+  - "72141000"   # Servicios de construcción de autopistas y carreteras
+  - "72141100"   # Servicios de pavimentación
+  - "81101500"   # Ingeniería civil
+
+# Departamentos donde puede ejecutar contratos. Lista vacía = todo el país.
+departamentos:
+  - "Nariño"
+  - "Putumayo"
+  - "Cauca"
+
+# Rango de cuantía que la empresa puede asumir, en pesos colombianos.
+cuantia_minima: 80000000        # 80 millones
+cuantia_maxima: 2500000000      # 2.500 millones
+
+anos_experiencia: 8
+
+# ¿El Registro Único de Proponentes está vigente y renovado este año?
+rup_vigente: true
+
+# Indicadores financieros según los últimos estados financieros en el RUP.
+# Se usan en el checklist del informe para compararlos con lo que exija cada pliego.
+indicadores_financieros:
+  indice_liquidez: 2.1
+  indice_endeudamiento: 0.48
+  razon_cobertura_intereses: 3.5

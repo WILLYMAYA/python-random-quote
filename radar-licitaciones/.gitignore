@@ -1,0 +1,4 @@
+# Datos reales de la empresa e informes generados: no se versionan.
+empresa.yaml
+informes/*.md
+__pycache__/
