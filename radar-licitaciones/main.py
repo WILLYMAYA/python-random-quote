@@ -13,6 +13,7 @@ Uso:
 
 import argparse
 import datetime as dt
+import html
 import json
 import re
 import sys
@@ -279,11 +280,34 @@ def checklist_pliegos(empresa):
     return lineas
 
 
+def texto_resumen(evaluados, dias):
+    """Resumen ejecutivo en texto plano, compartido por el informe .md y el .html."""
+    ofertar = [e for e in evaluados if e["clasificacion"] == "OFERTAR"]
+    revisar = [e for e in evaluados if e["clasificacion"] == "REVISAR PLIEGOS"]
+    texto = (f"Se revisaron {len(evaluados)} procesos publicados en los últimos {dias} días "
+             "relacionados con la actividad de la empresa. De ellos, "
+             + (f"{len(ofertar)} se recomienda(n) para presentar oferta"
+                if ofertar else "ninguno alcanza puntaje para oferta directa")
+             + f", {len(revisar)} amerita(n) revisar los pliegos antes de decidir, "
+             "y el resto se pueden descartar. ")
+    if ofertar:
+        mejor = ofertar[0]
+        texto += (f"La oportunidad más atractiva es «{mejor['nombre']}» de {mejor['entidad']} "
+                  f"(puntaje {mejor['puntos']}/100, cierra el {mejor['cierre']}). "
+                  "Se recomienda revisar los pliegos esta misma semana: los plazos en SECOP II son cortos.")
+    elif revisar:
+        texto += ("Ninguna oportunidad alcanzó puntaje para recomendación directa, pero hay "
+                  "procesos que vale la pena mirar en detalle (tabla abajo).")
+    else:
+        texto += ("No se encontraron oportunidades relevantes en este período. "
+                  "Se sugiere ampliar el rango de días o revisar los códigos UNSPSC configurados.")
+    return texto
+
+
 def generar_informe(evaluados, empresa, dias, ruta_informes):
     hoy = dt.date.today().isoformat()
     ruta = ruta_informes / f"informe_{hoy}.md"
     ofertar = [e for e in evaluados if e["clasificacion"] == "OFERTAR"]
-    revisar = [e for e in evaluados if e["clasificacion"] == "REVISAR PLIEGOS"]
 
     lineas = [
         f"# Radar de licitaciones SECOP II — {hoy}",
@@ -292,25 +316,8 @@ def generar_informe(evaluados, empresa, dias, ruta_informes):
         "",
         "## Resumen ejecutivo",
         "",
-        f"Se revisaron **{len(evaluados)} procesos** publicados en los últimos {dias} días "
-        f"relacionados con la actividad de la empresa. De ellos, "
-        + (f"**{len(ofertar)} se recomienda(n) para presentar oferta**" if ofertar
-           else "**ninguno alcanza puntaje para oferta directa**")
-        + f", {len(revisar)} amerita(n) revisar los pliegos antes de decidir, "
-        "y el resto se pueden descartar.",
-        "",
+        texto_resumen(evaluados, dias),
     ]
-    if ofertar:
-        mejor = ofertar[0]
-        lineas.append(f"La oportunidad más atractiva es **{mejor['nombre']}** de "
-                      f"*{mejor['entidad']}* (puntaje {mejor['puntos']}/100, cierra el {mejor['cierre']}). "
-                      "Se recomienda revisar los pliegos esta misma semana: los plazos en SECOP II son cortos.")
-    elif revisar:
-        lineas.append("Ninguna oportunidad alcanzó puntaje para recomendación directa, pero hay "
-                      "procesos que vale la pena mirar en detalle (tabla abajo).")
-    else:
-        lineas.append("No se encontraron oportunidades relevantes en este período. "
-                      "Se sugiere ampliar el rango de días o revisar los códigos UNSPSC configurados.")
     lineas += [
         "",
         "## Oportunidades encontradas (ordenadas por puntaje)",
@@ -340,6 +347,203 @@ def generar_informe(evaluados, empresa, dias, ruta_informes):
                "datos.gov.co (dataset p6dx-8zbt). Los datos pueden tener rezago frente al SECOP II; "
                "confirme siempre fechas y valores en la plataforma oficial.*", ""]
     ruta.write_text("\n".join(lineas), encoding="utf-8")
+    return ruta
+
+
+ESTILO_HTML = """
+:root {
+  color-scheme: light;
+  --plane: #f9f9f7; --surface: #fcfcfb;
+  --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --hairline: #e1e0d9; --border: rgba(11,11,11,0.10);
+  --meter: #2a78d6; --meter-track: #e1e0d9;
+  --good: #0ca30c; --good-bg: #e6f4e6; --good-ink: #006300;
+  --warn: #fab219; --warn-bg: #fdf3d9; --warn-ink: #6b4a00;
+  --off-bg: #f0efec; --off-ink: #52514e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --plane: #0d0d0d; --surface: #1a1a19;
+    --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+    --hairline: #2c2c2a; --border: rgba(255,255,255,0.10);
+    --meter: #3987e5; --meter-track: #383835;
+    --good-bg: #10310f; --good-ink: #7ed67e;
+    --warn-bg: #3a2d08; --warn-ink: #f5c95c;
+    --off-bg: #262624; --off-ink: #c3c2b7;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--plane); color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.5; }
+main { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 1.4rem; margin: 0 0 4px; }
+.sub { color: var(--ink-2); margin: 0 0 20px; }
+.resumen { background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 16px 20px; margin-bottom: 20px; }
+.kpis { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0; }
+.kpi { flex: 1 1 150px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 14px 16px; }
+.kpi .v { font-size: 2rem; font-weight: 650; }
+.kpi .l { color: var(--ink-2); font-size: 0.85rem; }
+.filtros { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.filtros button { border: 1px solid var(--border); background: var(--surface);
+  color: var(--ink-2); border-radius: 999px; padding: 5px 14px; cursor: pointer; font-size: 0.85rem; }
+.filtros button.activo { border-color: var(--ink); color: var(--ink); font-weight: 600; }
+.tabla-wrap { overflow-x: auto; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 0.78rem;
+  text-transform: uppercase; letter-spacing: 0.03em; }
+th, td { padding: 10px 12px; border-bottom: 1px solid var(--hairline); vertical-align: top; }
+tr:last-child td { border-bottom: none; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meter { display: inline-block; width: 64px; height: 6px; border-radius: 4px;
+  background: var(--meter-track); vertical-align: middle; margin-left: 8px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--meter); border-radius: 4px; }
+.badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px;
+  border-radius: 999px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+.b-ofertar  { background: var(--good-bg); color: var(--good-ink); }
+.b-revisar  { background: var(--warn-bg); color: var(--warn-ink); }
+.b-descartar{ background: var(--off-bg);  color: var(--off-ink); }
+a { color: var(--meter); }
+.card { background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 16px 20px; margin: 14px 0; }
+.card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.card .meta { color: var(--ink-2); font-size: 0.88rem; margin-bottom: 10px; }
+.card h4 { margin: 14px 0 4px; font-size: 0.85rem; text-transform: uppercase;
+  letter-spacing: 0.03em; color: var(--muted); }
+.card ul { margin: 4px 0; padding-left: 20px; }
+.card li { margin: 3px 0; }
+.pie { color: var(--muted); font-size: 0.8rem; margin-top: 28px; }
+"""
+
+BADGES = {
+    "OFERTAR": ("b-ofertar", "&#10003;"),          # ✓
+    "REVISAR PLIEGOS": ("b-revisar", "&#9888;"),   # ⚠
+    "DESCARTAR": ("b-descartar", "&#10005;"),      # ✕
+}
+
+
+def badge_html(clasificacion):
+    clase, icono = BADGES[clasificacion]
+    return f'<span class="badge {clase}">{icono} {clasificacion}</span>'
+
+
+def checklist_a_html(lineas):
+    """Convierte las líneas del checklist (subtítulos **...** e ítems '- ') a HTML."""
+    partes, abierta = [], False
+    for linea in lineas:
+        if linea.startswith("**") and linea.endswith("**"):
+            if abierta:
+                partes.append("</ul>")
+                abierta = False
+            texto = linea.replace("**", "")
+            partes.append(f"<h4>{html.escape(texto)}</h4>")
+        else:
+            if not abierta:
+                partes.append("<ul>")
+                abierta = True
+            partes.append(f"<li>{html.escape(linea.lstrip('- ').replace('**', ''))}</li>")
+    if abierta:
+        partes.append("</ul>")
+    return "\n".join(partes)
+
+
+def generar_informe_html(evaluados, empresa, dias, ruta_informes, resumen_texto):
+    hoy = dt.date.today().isoformat()
+    ruta = ruta_informes / f"informe_{hoy}.html"
+    ofertar = [e for e in evaluados if e["clasificacion"] == "OFERTAR"]
+    revisar = [e for e in evaluados if e["clasificacion"] == "REVISAR PLIEGOS"]
+    descartar = [e for e in evaluados if e["clasificacion"] == "DESCARTAR"]
+
+    filas = []
+    for e in evaluados:
+        enlace = (f'<a href="{html.escape(e["url"], quote=True)}" target="_blank" '
+                  'rel="noopener">Ver proceso</a>') if e["url"] else "no disponible"
+        filas.append(
+            f'<tr data-c="{html.escape(e["clasificacion"])}">'
+            f'<td class="num">{e["puntos"]}<span class="meter">'
+            f'<i style="width:{e["puntos"]}%"></i></span></td>'
+            f"<td>{badge_html(e['clasificacion'])}</td>"
+            f"<td>{html.escape(e['nombre'])}</td>"
+            f"<td>{html.escape(e['entidad'])}</td>"
+            f'<td class="num">{html.escape(e["cuantia"])}</td>'
+            f'<td class="num">{html.escape(e["cierre"])}</td>'
+            f"<td>{enlace}</td></tr>"
+        )
+
+    tarjetas = []
+    for e in ofertar:
+        razones = "\n".join(f"<li>{html.escape(r)}</li>" for r in e["razones"])
+        enlace = (f'<a href="{html.escape(e["url"], quote=True)}" target="_blank" '
+                  'rel="noopener">Abrir en SECOP II</a>') if e["url"] else "enlace no disponible"
+        tarjetas.append(f"""
+<div class="card">
+  <h3>{badge_html('OFERTAR')} {html.escape(e['nombre'])} &mdash; {e['puntos']}/100</h3>
+  <div class="meta">{html.escape(e['entidad'])} &middot; {html.escape(e['cuantia'])}
+    &middot; cierra {html.escape(e['cierre'])} &middot; {html.escape(e['modalidad'])}
+    &middot; {enlace}</div>
+  <h4>Por qu&eacute; se recomienda</h4>
+  <ul>{razones}</ul>
+  <h4>Qu&eacute; verificar manualmente en los pliegos</h4>
+  {checklist_a_html(checklist_pliegos(empresa))}
+</div>""")
+    seccion_detalle = ("<h2>Detalle de las oportunidades recomendadas</h2>" + "".join(tarjetas)
+                       if tarjetas else "")
+
+    pagina = f"""<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar de licitaciones — {hoy}</title>
+<style>{ESTILO_HTML}</style>
+</head>
+<body>
+<main>
+  <h1>Radar de licitaciones SECOP II</h1>
+  <p class="sub">{html.escape(empresa['nombre'])} &middot; {hoy} &middot; últimos {dias} días</p>
+  <div class="resumen">{html.escape(resumen_texto)}</div>
+  <div class="kpis">
+    <div class="kpi"><div class="v">{len(evaluados)}</div><div class="l">procesos revisados</div></div>
+    <div class="kpi"><div class="v">{len(ofertar)}</div><div class="l">para ofertar</div></div>
+    <div class="kpi"><div class="v">{len(revisar)}</div><div class="l">revisar pliegos</div></div>
+    <div class="kpi"><div class="v">{len(descartar)}</div><div class="l">descartados</div></div>
+  </div>
+  <div class="filtros">
+    <button class="activo" data-f="">Todos</button>
+    <button data-f="OFERTAR">Ofertar</button>
+    <button data-f="REVISAR PLIEGOS">Revisar pliegos</button>
+    <button data-f="DESCARTAR">Descartar</button>
+  </div>
+  <div class="tabla-wrap">
+    <table>
+      <thead><tr><th>Puntaje</th><th>Recomendación</th><th>Proceso</th>
+        <th>Entidad</th><th>Cuantía (COP)</th><th>Cierre</th><th>Enlace</th></tr></thead>
+      <tbody>{''.join(filas) or '<tr><td colspan="7">Sin oportunidades en este período.</td></tr>'}</tbody>
+    </table>
+  </div>
+  {seccion_detalle}
+  <p class="pie">Informe generado autom&aacute;ticamente a partir de datos abiertos de
+  datos.gov.co (dataset p6dx-8zbt). Los datos pueden tener rezago frente al SECOP II;
+  confirme siempre fechas y valores en la plataforma oficial.</p>
+</main>
+<script>
+document.querySelectorAll(".filtros button").forEach(function (b) {{
+  b.addEventListener("click", function () {{
+    document.querySelectorAll(".filtros button").forEach(function (x) {{ x.classList.remove("activo"); }});
+    b.classList.add("activo");
+    var f = b.dataset.f;
+    document.querySelectorAll("tbody tr[data-c]").forEach(function (tr) {{
+      tr.style.display = (!f || tr.dataset.c === f) ? "" : "none";
+    }});
+  }});
+}});
+</script>
+</body>
+</html>"""
+    ruta.write_text(pagina, encoding="utf-8")
     return ruta
 
 
@@ -402,10 +606,12 @@ def main():
 
     ruta_informes = Path(__file__).parent / "informes"
     ruta_informes.mkdir(exist_ok=True)
-    ruta = generar_informe(evaluados, empresa, args.dias, ruta_informes)
+    ruta_md = generar_informe(evaluados, empresa, args.dias, ruta_informes)
+    ruta_html = generar_informe_html(evaluados, empresa, args.dias, ruta_informes,
+                                     texto_resumen(evaluados, args.dias))
     print(f"  {len(evaluados)} procesos evaluados "
           f"({sum(1 for e in evaluados if e['clasificacion'] == 'OFERTAR')} para OFERTAR).")
-    print(f"Informe generado: {ruta}")
+    print(f"Informes generados:\n  {ruta_md}\n  {ruta_html}  (abrir con doble clic en el navegador)")
 
 
 if __name__ == "__main__":

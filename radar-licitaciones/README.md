@@ -28,7 +28,12 @@ python3 main.py              # procesos de los últimos 7 días
 python3 main.py --dias 14    # ampliar el rango
 ```
 
-El informe queda en `informes/informe_AAAA-MM-DD.md`.
+Cada corrida genera dos versiones del informe en `informes/`:
+
+- `informe_AAAA-MM-DD.md` — texto plano, útil para correo o control de versiones.
+- `informe_AAAA-MM-DD.html` — versión visual para el gerente: se abre con doble
+  clic en cualquier navegador (no necesita servidor ni internet), con
+  indicadores, filtros por recomendación y tabla ordenada por puntaje.
 
 ## Si la API cambia de esquema
 
